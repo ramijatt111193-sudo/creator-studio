@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Creator Studio</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!-- ============ LOCK SCREEN ============ -->
+<div id="lock" class="lock-wrap">
+  <div class="lock-card">
+    <div class="logo">✦ Creator Studio</div>
+    <p class="lock-sub">Your video toolkit — scripts, rewrites, policy checks &amp; prompts. Sign in to continue.</p>
+    <div class="tabs" id="lockTabs">
+      <button class="tab active" data-locktab="signin">Sign in</button>
+      <button class="tab" data-locktab="signup">Create account</button>
+      <button class="tab" data-locktab="owner">Owner code</button>
+    </div>
+    <div id="lock-signin" class="lock-pane">
+      <input id="li-name" placeholder="Your name" autocomplete="username">
+      <input id="li-number" placeholder="Your number" autocomplete="off">
+      <input id="li-pass" type="password" placeholder="Password">
+      <button class="btn primary" onclick="doLogin()">Sign in</button>
+    </div>
+    <div id="lock-signup" class="lock-pane hidden">
+      <input id="su-name" placeholder="Your name">
+      <input id="su-number" placeholder="Your number (one account per name/number)">
+      <input id="su-pass" type="password" placeholder="Choose a password">
+      <button class="btn primary" onclick="doSignup()">Create account</button>
+      <p class="hint">One account per name/number. The owner can remove or restore access.</p>
+    </div>
+    <div id="lock-owner" class="lock-pane hidden">
+      <input id="ow-code" type="password" placeholder="Owner code">
+      <button class="btn primary" onclick="doOwnerLogin()">Enter as owner</button>
+    </div>
+    <p id="lockError" class="error"></p>
+  </div>
+</div>
+
+<!-- ============ APP ============ -->
+<div id="app" class="hidden">
+  <header class="topbar">
+    <div class="logo">✦ Creator Studio</div>
+    <nav id="mainNav"></nav>
+    <div class="userbox"><span id="userLabel"></span><button class="btn small" onclick="doLogout()">Log out</button></div>
+  </header>
+
+  <!-- Dashboard -->
+  <section id="page-dashboard" class="page">
+    <h1>Dashboard</h1>
+    <p class="lead">Everything in one place. Pick a tool below — each one works on its own, and your work is saved in My Library.</p>
+    <div class="cards" id="dashCards"></div>
+    <div class="card">
+      <h3>Today's pick — what is RPM?</h3>
+      <p><b>RPM</b> means how much money a creator earns per 1,000 views of a Reel. Higher RPM = the same views pay more. Finance pays the most, entertainment the least. The niche below is today's top pick by RPM + trend.</p>
+      <div id="todayPick"></div>
+    </div>
+    <div class="card">
+      <h3>Today's prompt — copy, paste, done</h3>
+      <p>Take this prompt to Google Flow or Veo 3 and it recreates the video as-is. No prompt-writing needed.</p>
+      <div id="todayPrompt"></div>
+    </div>
+  </section>
+
+  <!-- Video Studio -->
+  <section id="page-studio" class="page hidden">
+    <h1>Video Studio</h1>
+    <p class="lead">Paste a video link. The tool fetches it, pulls the script, rewrites it, lists the celebrities, checks the policy and writes the recreation prompts — in order, on one page.</p>
+    <div class="card">
+      <label>Video link (Facebook / YouTube / TikTok / Instagram)</label>
+      <div class="row">
+        <input id="vs-url" placeholder="https://www.facebook.com/..." style="flex:1">
+        <button class="btn primary" onclick="analyzeVideo()">Analyze</button>
+      </div>
+      <p class="hint">Fast path: the audio is fetched first (~1 MB), so the script arrives in seconds. The full video file is downloaded only when you press Download.</p>
+      <div id="vs-status" class="status"></div>
+      <div id="vs-result"></div>
+    </div>
+
+    <div class="card">
+      <h3>Multiple Links — up to 10 at once</h3>
+      <p class="hint">What it does: paste up to 10 video links, one per line. Each link is analyzed as its own job (script, rewrite, names, prompts) and appears in My Library. You can watch each link's progress below — "link N of M" — and open any finished video.</p>
+      <textarea id="bulk-urls" rows="4" placeholder="https://...&#10;https://..."></textarea>
+      <button class="btn" onclick="analyzeBulk()">Analyze all</button>
+      <div id="bulk-status" class="status"></div>
+      <div id="bulk-list"></div>
+    </div>
+
+    <div class="card" id="voiceCard">
+      <h3>Voice — ElevenLabs narration</h3>
+      <p class="hint">Pick a voice from your ElevenLabs account and press "Done — make the voice". The MP3 is made from your own ElevenLabs credits. (ElevenLabs offers no email login inside this tool — connect with your API key in Settings.)</p>
+      <div id="voiceStatus"></div>
+      <div class="row">
+        <select id="voiceSelect" style="flex:1"><option value="">— pick a voice —</option></select>
+        <select id="voiceScript"><option value="rewritten">Rewritten script</option><option value="original">Original script</option></select>
+        <button class="btn primary" onclick="makeVoice()">Done — make the voice</button>
+      </div>
+      <div id="voiceOut"></div>
+    </div>
+  </section>
+
+  <!-- Policy Checker -->
+  <section id="page-policy" class="page hidden">
+    <h1>Policy Checker</h1>
+    <p class="lead">Check BEFORE you upload. Two ways: upload your finished video and let the AI watch it, or paste a script and check the words first.</p>
+    <div class="tabs" id="policyTabs">
+      <button class="tab active" data-ptab="video">My finished video</button>
+      <button class="tab" data-ptab="script">Script / text</button>
+    </div>
+    <div id="pt-video" class="card">
+      <h3>Upload your finished video</h3>
+      <p class="hint">Pick the video file from your computer (like choosing a file from a folder). The AI watches the spoken words, on-screen text and visuals, then tells you the verdict.</p>
+      <div class="row">
+        <input type="file" id="pv-file" accept="video/*" style="flex:1">
+        <select id="pv-platform"><option value="facebook">Facebook</option><option value="youtube">YouTube</option><option value="tiktok">TikTok</option><option value="all">All platforms</option></select>
+        <button class="btn primary" onclick="checkVideoFile()">Check my video</button>
+      </div>
+      <div id="pv-status" class="status"></div>
+      <div id="pv-result"></div>
+      <h3 style="margin-top:20px">Pre-upload checklist</h3>
+      <p class="hint">Tick each one before you post. All 11 ticked = ready.</p>
+      <div id="preChecklist"></div>
+    </div>
+    <div id="pt-script" class="card hidden">
+      <h3>Check a script before you make the video</h3>
+      <textarea id="ps-text" rows="6" placeholder="Paste your script here…"></textarea>
+      <div class="row">
+        <select id="ps-platform"><option value="facebook">Facebook</option><option value="youtube">YouTube</option><option value="tiktok">TikTok</option><option value="all">All platforms</option></select>
+        <button class="btn primary" onclick="checkScript()">Check script</button>
+      </div>
+      <div id="ps-result"></div>
+    </div>
+  </section>
+
+  <!-- Niche Radar -->
+  <section id="page-niches" class="page hidden">
+    <h1>Niche &amp; RPM Radar</h1>
+    <p class="lead">RPM = money per 1,000 views. Click a niche to see its RPM, how to make videos in it, and today's viral idea. <span class="hint">RPM figures are reported estimates for Facebook Reels (Nov 2026). Most creators earn $0.02–$0.20 per 1,000 views.</span></p>
+    <div class="row"><input id="nicheSearch" placeholder="Search niches…" oninput="renderNiches()"><select id="nicheSort" onchange="renderNiches()"><option value="rpm">Sort: highest RPM</option><option value="name">Sort: name</option></select></div>
+    <div class="cards" id="nicheGrid"></div>
+    <div id="nicheDetail"></div>
+    <div class="card"><h3>Best times to post (US Eastern)</h3><div id="bestTimes"></div></div>
+    <div class="card"><h3>7-day plan</h3><div id="weeklyPlan"></div></div>
+  </section>
+
+  <!-- Video Prompts -->
+  <section id="page-prompts" class="page hidden">
+    <h1>Video Prompts</h1>
+    <p class="lead">Paste ANY video link and get that video's full breakdown plus the recreation prompt for all 10 AI video tools — the prompt describes the video you analyzed, scene by scene, so Flow / Veo 3 recreates the same video.</p>
+    <div class="card">
+      <div class="row"><input id="vp-url" placeholder="https://..." style="flex:1"><button class="btn primary" onclick="promptsFromLink()">Get prompts</button></div>
+      <div id="vp-status" class="status"></div>
+      <div id="vp-result"></div>
+    </div>
+    <div class="card">
+      <h3>Educational video builder — 3 simple steps</h3>
+      <p class="hint">Step 1: type a topic. Step 2: pick the total length. Step 3: press Build — you get 8-second clips, each with a visual and the exact voiceover line.</p>
+      <div class="row">
+        <input id="edu-topic" placeholder="Topic, e.g. How credit cards work" style="flex:1">
+        <select id="edu-seconds"><option value="24">24 sec (3 clips)</option><option value="32" selected>32 sec (4 clips)</option><option value="48">48 sec (6 clips)</option><option value="64">64 sec (8 clips)</option></select>
+        <button class="btn primary" onclick="buildEducational()">Build</button>
+      </div>
+      <div id="edu-result"></div>
+    </div>
+  </section>
+
+  <!-- Growth Tools -->
+  <section id="page-growth" class="page hidden">
+    <h1>Growth Tools</h1>
+    <div class="card"><h3>Viral hooks &amp; titles</h3>
+      <div class="row"><select id="gh-niche"></select><button class="btn primary" onclick="genHooks()">Generate</button></div>
+      <div id="gh-result"></div>
+    </div>
+    <div class="card"><h3>Trending captions &amp; hashtags</h3>
+      <p class="hint">Captions and hashtags that match your niche and platform — trending ones, not generic ones.</p>
+      <div class="row"><select id="gc-niche"></select><select id="gc-platform"><option>facebook</option><option>youtube</option><option>tiktok</option><option>instagram</option></select><button class="btn primary" onclick="genCaptions()">Generate</button></div>
+      <div id="gc-result"></div>
+    </div>
+    <div class="card"><h3>Competitor check — up to 5 links</h3>
+      <textarea id="cc-urls" rows="3" placeholder="One competitor video link per line…"></textarea>
+      <button class="btn" onclick="competitorCheck()">Check competitors</button>
+      <div id="cc-result"></div>
+    </div>
+  </section>
+
+  <!-- My Library -->
+  <section id="page-library" class="page hidden">
+    <h1>My Library</h1>
+    <p class="lead">Every video you analyzed lives here. Open one to see its scripts, names and prompts again.</p>
+    <button class="btn danger" onclick="deleteAllJobs()">Delete All</button>
+    <div id="libList"></div>
+  </section>
+
+  <!-- Connect Accounts -->
+  <section id="page-accounts" class="page hidden">
+    <h1>Connect Accounts</h1>
+    <p class="lead">Connect with your exported browser session (cookies.txt). Your password is NEVER entered in this tool.</p>
+    <p class="hint">How: install the "Get cookies.txt LOCALLY" browser extension, set Export Format to <b>Netscape</b>, open the platform while logged in, export, then paste the file contents below. Works on a computer or Kiwi Browser (phone Chrome cannot install the extension).</p>
+    <div id="acctList"></div>
+  </section>
+
+  <!-- Admin -->
+  <section id="page-admin" class="page hidden">
+    <h1>Admin Dashboard</h1>
+    <p class="lead">Owner only. See every account, remove or restore access, delete accounts.</p>
+    <div id="adminList"></div>
+  </section>
+
+  <!-- Settings -->
+  <section id="page-settings" class="page hidden">
+    <h1>Settings</h1>
+    <div class="card"><h3>Google AI Studio (Gemini) — free key</h3>
+      <p class="hint">Needed for transcription, rewrite, prompts and the AI policy watch. Get a free key at <b>aistudio.google.com</b>, paste it here, press Save.</p>
+      <div class="row"><input id="set-gemini" type="password" placeholder="Gemini API key" style="flex:1"><button class="btn primary" onclick="saveSettings()">Save keys</button></div>
+      <p id="set-gemini-state" class="hint"></p>
+    </div>
+    <div class="card"><h3>ElevenLabs — voice</h3>
+      <p class="hint">For narration in your own voice (e.g. Mark) using your 10,000 credits. ElevenLabs offers no email login inside this tool — paste your API key from elevenlabs.io (Profile → API keys). Your key stays in your own database and is never shared.</p>
+      <div class="row"><input id="set-eleven" type="password" placeholder="ElevenLabs API key" style="flex:1"></div>
+      <p id="set-eleven-state" class="hint"></p>
+    </div>
+  </section>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
