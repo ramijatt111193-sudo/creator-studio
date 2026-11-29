@@ -33,8 +33,19 @@
     <div id="lock-owner" class="lock-pane hidden">
       <input id="ow-code" type="password" placeholder="Owner code">
       <button class="btn primary" onclick="doOwnerLogin()">Enter as owner</button>
+      <p class="hint">Forgot your owner code? Set <b>OWNER_CODE</b> in your <b>.env</b> file (or in Vercel → Environment Variables) and restart/redeploy — that code becomes the owner code.</p>
     </div>
     <p id="lockError" class="error"></p>
+    <div id="lockStatus" class="status-box"></div>
+  </div>
+  <!-- First-run setup: shown only until the owner confirms they saved the code -->
+  <div id="setupPanel" class="lock-card hidden" style="margin-top:16px">
+    <div class="logo">✦ First run — save your owner code</div>
+    <p class="lock-sub">This is your owner login for the Admin dashboard. Save it somewhere safe — the tool will not show it again after you confirm.</p>
+    <p class="owner-code" id="setupCode"></p>
+    <button class="btn small" onclick="copyText(document.getElementById('setupCode').textContent, this)">Copy owner code</button>
+    <button class="btn primary" onclick="acknowledgeSetup()">I've saved my owner code</button>
+    <div id="setupStatus" class="status-box"></div>
   </div>
 </div>
 
@@ -46,10 +57,41 @@
     <div class="userbox"><span id="userLabel"></span><button class="btn small" onclick="doLogout()">Log out</button></div>
   </header>
 
+  <!-- Check your finished video — HERO FLOW: first thing after sign-in -->
+  <section id="page-check" class="page">
+    <div id="vercelBanner" class="banner hidden"></div>
+    <h1>Check your finished video</h1>
+    <p class="lead">Upload the video you want to post on your Facebook Page. The tool watches it — speech, on-screen text, visuals — and tells you plainly whether you can post it or must fix something first.</p>
+    <div id="heroStatus" class="status-box"></div>
+    <div id="heroKeyGate" class="banner warn hidden"></div>
+    <div class="card">
+      <div id="heroDrop" class="dropzone" onclick="document.getElementById('heroFile').click()">
+        <div class="drop-icon">⬆</div>
+        <div><b>Apni video check karo — click here to choose your video</b></div>
+        <div class="hint">or drag &amp; drop your video file here (MP4, MOV, WebM)</div>
+        <input type="file" id="heroFile" accept="video/*" class="hidden" onchange="heroFilePicked()">
+      </div>
+      <div id="heroPreview" class="hidden">
+        <video id="heroVideo" controls playsinline style="max-width:100%;max-height:420px;background:#000"></video>
+        <p id="heroFileInfo" class="hint"></p>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <select id="heroPlatform"><option value="facebook">Facebook</option><option value="youtube">YouTube</option><option value="tiktok">TikTok</option><option value="all">All platforms</option></select>
+        <button class="btn primary big" id="heroCheckBtn" onclick="checkHero()">Check karo — Check now</button>
+      </div>
+      <div id="heroStatusLine" class="status"></div>
+      <div id="heroResult"></div>
+    </div>
+  </section>
+
   <!-- Dashboard -->
-  <section id="page-dashboard" class="page">
+  <section id="page-dashboard" class="page hidden">
     <h1>Dashboard</h1>
     <p class="lead">Everything in one place. Pick a tool below — each one works on its own, and your work is saved in My Library.</p>
+    <div class="card hero-card" onclick="showPage('check')">
+      <h3>✓ Check your finished video — first, before you post</h3>
+      <p class="hint">Upload your video → one big "Check karo" button → green "post kar sakte ho" or red "pehle ye masle theek karo", with the fix for each issue.</p>
+    </div>
     <div class="cards" id="dashCards"></div>
     <div class="card">
       <h3>Today's pick — what is RPM?</h3>
@@ -204,6 +246,11 @@
   <section id="page-admin" class="page hidden">
     <h1>Admin Dashboard</h1>
     <p class="lead">Owner only. See every account, remove or restore access, delete accounts.</p>
+    <div class="card"><h3>Change owner code</h3>
+      <p class="hint">Forgot your owner code? The safe reset is: set <b>OWNER_CODE</b> in <b>.env</b> (or Vercel → Environment Variables) and restart/redeploy. You can also change it here while signed in as owner — but if OWNER_CODE is set in the environment, it will override this on the next restart.</p>
+      <div class="row"><input id="new-owner-code" type="password" placeholder="New owner code (min 6 characters)" style="flex:1"><button class="btn primary" onclick="changeOwnerCode()">Change owner code</button></div>
+      <p id="ownerCodeMsg" class="hint"></p>
+    </div>
     <div id="adminList"></div>
   </section>
 

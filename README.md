@@ -6,6 +6,15 @@ on your own computer, VPS, or host.
 
 ## What it does
 
+- **✓ Check your finished video (the main flow)** — the first thing you see
+  after sign-in. Click the big box, pick the video you want to post on your
+  Facebook Page (you see a preview, file name and size), press the big
+  **"Check karo — Check now"** button. The AI watches it (speech/transcript,
+  on-screen text, visuals) and the rule engine runs every policy. Then a
+  plain verdict, impossible to miss: green **"Sab theek hai — post kar
+  sakte ho"** or red **"Abhi post mat karo — pehle ye N masle theek karo"**,
+  each issue with its exact fix. If no Gemini key is set, the page says so
+  plainly BEFORE you click — never a silent fail, never a fake score.
 - **Video Studio** — paste a video link (Facebook / YouTube / TikTok / Instagram).
   Fast audio-only fetch via yt-dlp, transcription via your free Gemini key,
   rewrite (~1000 chars, hook UNCHANGED, reverse countdown No. 4 → No. 3 →
@@ -20,7 +29,10 @@ on your own computer, VPS, or host.
 - **Policy Checker** — (1) upload your FINISHED video, pick a platform, the AI
   watches it and gives a verdict-first report ("no problem — can post" vs
   "don't post yet — fix these N issues" with fixes + transcript); (2) check a
-  script before you make the video.
+  script before you make the video. Scam, engagement-bait, financial and
+  medical rules apply on EVERY platform, and a video with ANY high-severity
+  finding can never come back "safe" — the score is capped below the safe
+  threshold.
 - **Niche & RPM Radar** — 12 niches with reported Reels RPM, per-niche how-to,
   daily content idea with hook, weekly plan, best times to post.
 - **Video Prompts** — any link → full breakdown + prompts for all 10 tools.
@@ -31,7 +43,9 @@ on your own computer, VPS, or host.
 - **My Library** — job list with Delete All (with confirm).
 - **Connect Accounts** — Facebook / YouTube / TikTok / Instagram via exported
   session cookies (`cookies.txt`, Netscape format). Your password is NEVER
-  entered in this tool.
+  entered in this tool. Saving a session runs the connection test
+  immediately — an account is only shown as Connected when the test actually
+  passed; otherwise it says "Not tested" or "test failed" with the reason.
 - **Voice (ElevenLabs)** — pick any voice from your account, choose the
   script, "Done — make the voice" → playable/downloadable MP3 from your own
   credits, with a pre-flight showing remaining characters. ElevenLabs offers
@@ -59,10 +73,19 @@ npm start
 # open http://localhost:3000
 ```
 
-On first run, if `OWNER_CODE` is empty the server generates one and prints
-it in the console — save it; it is the owner login. The server also prints
-whether yt-dlp / ffmpeg / keys are present, so a missing tool is obvious
-instead of failing silently.
+`.env` is loaded by a small built-in parser (no `dotenv` dependency) — values
+in `.env` really do take effect (they never override real environment
+variables). On first run, if `OWNER_CODE` is empty the server generates one,
+saves it, and **shows it on the lock screen** until you press "I've saved my
+owner code" — it is never console-only. The lock screen also shows a system
+status box (Gemini key, ElevenLabs key, yt-dlp, ffmpeg) so you see at once
+what is ready and what is missing.
+
+**Forgot your owner code?** Safe reset, no reinstall: set `OWNER_CODE` in
+`.env` to a new code and restart the server — that code becomes the owner
+code. (While signed in as owner you can also change it in Admin → Change
+owner code — but an `OWNER_CODE` set in the environment still wins on the
+next restart.)
 
 ## Deploy
 
@@ -83,23 +106,42 @@ pm2 save
 This is the only option with **full download support**: yt-dlp and ffmpeg
 need a real, long-running machine.
 
-### Option B — Vercel (works, with limits)
+### Option B — Vercel (works, with honest limits)
 
-Vercel serverless functions have short timeouts and no persistent disk, so
-**long video downloads and full-file policy checks are unreliable there**.
-What works well on Vercel: script rewrite, prompts, niches, growth tools,
-policy text checks, and the audio fast-path for short videos.
+The repo now ships real Vercel support: `vercel.json` (routes `/api/*` to
+the serverless function) + `api/index.js` (the same Express app, exported
+for serverless) + the frontend as static files from `public/`.
 
-1. Push this folder to GitHub.
-2. In Vercel: New Project → Import the repo → Framework: Other.
-3. Set environment variables: `OWNER_CODE`, `GEMINI_API_KEY`,
-   `ELEVENLABS_API_KEY`.
-4. Add a `vercel.json` that routes all requests to `server.js` via
-   `@vercel/node` (or deploy the API as serverless functions — the Express
-   app is a single entry point, so a minimal `vercel.json` + `api/index.js`
-   re-exporting `server.js` is enough; see Vercel's Node docs).
-5. Use Vercel Postgres or keep the default SQLite file (note: serverless
-   disk is ephemeral — jobs/library will reset between deploys).
+**Exact steps:**
+1. Push this folder to GitHub (already done for this repo).
+2. In Vercel: **Add New → Project → Import** the repo.
+3. **Framework Preset: Other.** No build command, no output directory —
+   leave both empty. (Root directory: the repo root, where `vercel.json`
+   lives.)
+4. **Environment Variables** — add these before deploying:
+   - `OWNER_CODE` — **required on Vercel** (any code you choose, min 6
+     characters). This is your owner login. A generated code would be lost
+     on the next cold start, so Vercel does not generate one.
+   - `GEMINI_API_KEY` — your free Google AI Studio key (also settable in
+     Settings after deploy; on the Vercel link, keys you paste in Settings
+     are also saved in your browser, so they survive server restarts).
+   - `ELEVENLABS_API_KEY` — optional, only for voice.
+5. Press **Deploy**. Your link is `https://<project>.vercel.app`.
+
+**What works on the Vercel link:** the finished-video check for small clips,
+script rewrite, recreation prompts, niches/RPM, growth tools, policy text
+checks, voice (with your ElevenLabs key), login + admin.
+
+**What does NOT work on the Vercel link (and the app says so plainly):**
+- Video download via yt-dlp — serverless has no yt-dlp/ffmpeg and short
+  timeouts. The Download button refuses with a clear message.
+- Transcription of a linked video (needs yt-dlp audio fetch) — same reason.
+- Video uploads are limited to about 4.5 MB on the Hobby plan, and the AI
+  video watch needs ffmpeg, which serverless does not have — big finished
+  videos must be checked on the VPS version.
+- My Library / jobs and server-side keys reset when the function sleeps
+  (disk is ephemeral `/tmp`). Your keys pasted in Settings are also saved
+  in your browser, so they keep working.
 
 **Honest note:** if you want the full download/transcription pipeline to
 work reliably, use Option A (Render / Railway / a $5 VPS) instead of Vercel.
@@ -136,7 +178,10 @@ All routes except `/api/health` and `/api/meta` need
 
 | Route | What it does |
 |---|---|
-| `GET /api/health` | Server + tool status (yt-dlp, ffmpeg, keys) |
+| `GET /api/health` | Server + tool status (yt-dlp, ffmpeg, keys, Vercel mode) |
+| `GET /api/setup/status` | First-run status (owner code pending?, keys, tools) — public |
+| `POST /api/setup/acknowledge` | Confirm the owner code was saved (hides it) |
+| `POST /api/admin/owner-code` | Owner-only: change the owner code |
 | `GET /api/meta` | Niches, best times, weekly plan, tool list |
 | `POST /api/auth/login-code` | Owner login `{code}` |
 | `POST /api/auth/signup` | Create account `{name, number, password}` |

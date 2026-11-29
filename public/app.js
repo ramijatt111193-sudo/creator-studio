@@ -1,15 +1,25 @@
 // Creator Studio — client. Vanilla JS, talks to the /api/* backend.
 const $ = (id) => document.getElementById(id);
 const TOKEN_KEY = 'cs_token';
+const GEMINI_KEY_LS = 'cs_gemini_key';
+const ELEVEN_KEY_LS = 'cs_elevenlabs_key';
 let token = localStorage.getItem(TOKEN_KEY) || '';
 let meta = null;
 let currentJob = null;
 let currentPrompts = [];
 let currentTool = 'flow';
+let setupInfo = null;
 
 async function api(path, { method = 'GET', body = null, form = null } = {}) {
   const headers = {};
   if (token) headers.Authorization = 'Bearer ' + token;
+  // Keys saved in THIS browser (localStorage) travel with every request.
+  // On the Vercel link the server copy is ephemeral, so this is what keeps
+  // Gemini/ElevenLabs working there. On a VPS it is just a harmless backup.
+  const gk = localStorage.getItem(GEMINI_KEY_LS);
+  const ek = localStorage.getItem(ELEVEN_KEY_LS);
+  if (gk) headers['x-gemini-key'] = gk;
+  if (ek) headers['x-elevenlabs-key'] = ek;
   const opts = { method, headers };
   if (form) opts.body = form;
   else if (body !== null) { headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
@@ -43,8 +53,8 @@ function showApp(label, role) {
   $('app').classList.remove('hidden');
   $('userLabel').textContent = label + (role === 'owner' ? ' (owner)' : '');
   buildNav(role);
-  loadMeta().then(() => { renderDashboard(); renderNiches(); renderAccounts(); renderLibrary(); loadVoiceStatus(); loadSettingsState(); if (role === 'owner') renderAdmin(); });
-  showPage('dashboard');
+  loadMeta().then(() => { renderDashboard(); renderNiches(); renderAccounts(); renderLibrary(); loadVoiceStatus(); loadSettingsState(); loadHeroStatus(); if (role === 'owner') renderAdmin(); });
+  showPage('check');
 }
 function logoutUI() { token = ''; localStorage.removeItem(TOKEN_KEY); $('app').classList.add('hidden'); $('lock').classList.remove('hidden'); }
 async function doLogin() {
@@ -67,9 +77,122 @@ async function doOwnerLogin() {
 }
 async function doLogout() { try { await api('/api/auth/logout', { method: 'POST' }); } catch {} logoutUI(); }
 
+// ---------- first-run setup + system status (lock screen) ----------
+function statusHtml(s) {
+  if (!s) return '';
+  const row = (label, ok, badText) => `<div>${ok ? '<span class="ok">✓</span>' : '<span class="bad">✗</span>'} ${label}${ok ? '' : ' — ' + badText}</div>`;
+  return '<b>System status:</b>' +
+    row('Gemini key (transcription, rewrite, prompts, video watch)', s.hasGeminiKey, 'not set — add it in Settings') +
+    row('ElevenLabs key (voice)', s.hasElevenlabsKey, 'not set — optional') +
+    row('yt-dlp (video download)', s.ytdlp, 'missing — video download will fail') +
+    row('ffmpeg (audio / frames)', s.ffmpeg, 'missing — video checks will fail') +
+    (s.vercel ? '<div>Running on the <b>Vercel link</b> — video download does not work here; use the VPS version for downloads.</div>' : '');
+}
+async function loadSetupStatus() {
+  try {
+    const res = await fetch('/api/setup/status');
+    const s = await res.json();
+    if (!s.ok) return;
+    setupInfo = s;
+    $('lockStatus').innerHTML = statusHtml(s);
+    if (s.ownerCodeMissing) {
+      $('setupPanel').classList.remove('hidden');
+      $('setupCode').textContent = '—';
+      $('setupStatus').innerHTML = '<b>Owner code is not set.</b> On this Vercel link the owner code must come from the environment: in Vercel → your project → Settings → Environment Variables, add <b>OWNER_CODE</b> (any code you choose, at least 6 characters), then redeploy. That code becomes the owner login.';
+      document.querySelector('#setupPanel .btn.primary').classList.add('hidden');
+      document.querySelector('#setupPanel .btn.small').classList.add('hidden');
+    } else if (s.needsOwnerSetup && s.ownerCode) {
+      $('setupPanel').classList.remove('hidden');
+      $('setupCode').textContent = s.ownerCode;
+      $('setupStatus').innerHTML = statusHtml(s);
+    }
+  } catch {}
+}
+async function acknowledgeSetup() {
+  try { await fetch('/api/setup/acknowledge', { method: 'POST' }); } catch {}
+  $('setupPanel').classList.add('hidden');
+}
+loadSetupStatus();
+
+// ---------- hero: check your finished video ----------
+async function loadHeroStatus() {
+  try {
+    const res = await fetch('/api/setup/status');
+    const s = await res.json();
+    if (!s.ok) return;
+    setupInfo = s;
+    $('heroStatus').innerHTML = statusHtml(s);
+    const gate = $('heroKeyGate');
+    if (!s.hasGeminiKey) {
+      gate.classList.remove('hidden');
+      gate.innerHTML = '<b>⚠ Pehle Settings mein apni Gemini key daalo, tabhi check chalega.</b> The AI watch (speech, on-screen text, visuals) needs your free Gemini key. Without it the check cannot run — you will get an honest "could not check" message, never a fake score.';
+    } else {
+      gate.classList.add('hidden');
+      gate.innerHTML = '';
+    }
+    const banner = $('vercelBanner');
+    if (s.vercel) {
+      banner.classList.remove('hidden');
+      banner.classList.add('banner', 'info');
+      banner.innerHTML = '<b>You are on the Vercel link.</b> Video download and transcription do not run here (no yt-dlp/ffmpeg on serverless). Finished-video checks work for small clips only; for full downloads and big videos use the VPS version (see README). Script rewrite, prompts, niches and growth tools work here with your keys.';
+    }
+  } catch {}
+}
+let heroFile = null;
+function heroFilePicked() {
+  const f = $('heroFile').files[0];
+  if (!f) return;
+  heroFile = f;
+  $('heroPreview').classList.remove('hidden');
+  const url = URL.createObjectURL(f);
+  $('heroVideo').src = url;
+  $('heroFileInfo').textContent = `${f.name} — ${(f.size / 1048576).toFixed(1)} MB · ${f.type || 'video'}`;
+  $('heroResult').innerHTML = '';
+  $('heroStatusLine').textContent = '';
+}
+const heroDrop = document.getElementById('heroDrop');
+if (heroDrop) {
+  heroDrop.addEventListener('dragover', (e) => { e.preventDefault(); heroDrop.classList.add('drag'); });
+  heroDrop.addEventListener('dragleave', () => heroDrop.classList.remove('drag'));
+  heroDrop.addEventListener('drop', (e) => {
+    e.preventDefault(); heroDrop.classList.remove('drag');
+    const f = e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) { $('heroFile').files = e.dataTransfer.files; heroFilePicked(); }
+  });
+}
+function renderHeroVerdict(d, resultEl) {
+  if (d.score === null || d.score === undefined) {
+    resultEl.innerHTML = `<div class="verdict neutral">⚠ ${esc(d.verdict || 'Could not check')}</div><p>${esc(d.note || 'Nothing was measured yet, so no score is given.')}</p>` + (d.notMeasured ? `<p class="hint">Not measured by this check:</p><ul class="hint">${d.notMeasured.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : '');
+    return;
+  }
+  const head = d.safe
+    ? `<div class="verdict ok">✓ Sab theek hai — post kar sakte ho (${d.score}/100)</div>`
+    : `<div class="verdict bad">✗ Abhi post mat karo — pehle ye ${d.findings.length} masle theek karo (${d.score}/100)</div>`;
+  resultEl.innerHTML = head + renderFindings(d) + (d.transcript ? `<h3>What the video says</h3><pre class="script">${esc(d.transcript)}</pre>` : '') + (d.visuals ? `<h3>What the video shows</h3><pre class="script">${esc(JSON.stringify(d.visuals, null, 2))}</pre>` : '') + (d.note ? `<p class="hint">${esc(d.note)}</p>` : '');
+}
+async function doVideoCheck(file, platform, statusEl, resultEl) {
+  const form = new FormData();
+  form.append('video', file);
+  form.append('platform', platform);
+  statusEl.textContent = 'Watching your video… (transcribing speech + checking frames + running every policy rule)';
+  resultEl.innerHTML = '';
+  try {
+    const d = await api('/api/policy/check-video', { method: 'POST', form });
+    statusEl.textContent = '';
+    renderHeroVerdict(d, resultEl);
+  } catch (e) {
+    statusEl.textContent = 'Error: ' + e.message;
+  }
+}
+async function checkHero() {
+  const f = heroFile || ($('heroFile').files && $('heroFile').files[0]);
+  if (!f) { $('heroStatusLine').textContent = 'Choose your video file first — click the big box above.'; return; }
+  await doVideoCheck(f, $('heroPlatform').value, $('heroStatusLine'), $('heroResult'));
+}
+
 // ---------- nav ----------
 const PAGES = [
-  ['dashboard', 'Dashboard'], ['studio', 'Video Studio'], ['policy', 'Policy Checker'],
+  ['check', '✓ Check Video'], ['dashboard', 'Dashboard'], ['studio', 'Video Studio'], ['policy', 'Policy Checker'],
   ['niches', 'Niche & RPM Radar'], ['prompts', 'Video Prompts'], ['growth', 'Growth Tools'],
   ['library', 'My Library'], ['accounts', 'Connect Accounts'], ['admin', 'Admin'], ['settings', 'Settings'],
 ];
@@ -289,18 +412,7 @@ async function checkScript() {
 async function checkVideoFile() {
   const f = $('pv-file').files[0];
   if (!f) { $('pv-status').textContent = 'Choose your finished video file first.'; return; }
-  $('pv-status').textContent = 'Watching your video… (transcribing + checking frames)';
-  const form = new FormData();
-  form.append('video', f);
-  form.append('platform', $('pv-platform').value);
-  try {
-    const d = await api('/api/policy/check-video', { method: 'POST', form });
-    $('pv-status').textContent = '';
-    const head = d.score >= 85
-      ? `<h3>✓ No problem — you can post (${d.score}/100)</h3>`
-      : `<h3>✗ Don't post yet — fix these ${d.findings.length} issue${d.findings.length === 1 ? '' : 's'} (${d.score}/100)</h3>`;
-    $('pv-result').innerHTML = head + renderFindings(d) + (d.transcript ? `<h3>What the video says</h3><pre class="script">${esc(d.transcript)}</pre>` : '') + (d.visuals ? `<h3>What the video shows</h3><pre class="script">${esc(JSON.stringify(d.visuals, null, 2))}</pre>` : '') + (d.note ? `<p class="hint">${esc(d.note)}</p>` : '');
-  } catch (e) { $('pv-status').textContent = 'Error: ' + e.message; }
+  await doVideoCheck(f, $('pv-platform').value, $('pv-status'), $('pv-result'));
 }
 
 // ---------- niches ----------
@@ -398,7 +510,7 @@ async function deleteAllJobs() {
 async function renderAccounts() {
   try {
     const d = await api('/api/accounts');
-    $('acctList').innerHTML = d.accounts.map(a => `<div class="card"><h3>${esc(a.platform[0].toUpperCase() + a.platform.slice(1))} — ${a.connected ? '<span class="badge ok">Connected</span>' : '<span class="badge warn">Not connected</span>'}</h3>
+    $('acctList').innerHTML = d.accounts.map(a => `<div class="card"><h3>${esc(a.platform[0].toUpperCase() + a.platform.slice(1))} — ${a.connected ? '<span class="badge ok">Connected ✓</span>' : a.hasSession ? (a.tested ? '<span class="badge warn">Not connected — test failed</span>' : '<span class="badge warn">Not tested</span>') : '<span class="badge warn">Not connected</span>'}</h3>
       <p class="hint">${esc(a.detail || '')} ${a.lastTest ? '· last test: ' + new Date(a.lastTest).toLocaleString() : ''}</p>
       <textarea id="ck-${a.platform}" rows="3" placeholder="Paste cookies.txt contents here (Netscape format)…"></textarea>
       <div class="row"><button class="btn primary" onclick="saveCookies('${a.platform}')">Save session</button><button class="btn" onclick="testAccount('${a.platform}')">Test connection</button><button class="btn danger" onclick="deleteAccount('${a.platform}')">Disconnect</button></div></div>`).join('');
@@ -406,7 +518,8 @@ async function renderAccounts() {
 }
 async function saveCookies(platform) {
   try {
-    await api('/api/accounts/session', { method: 'POST', body: { platform, cookiesTxt: $('ck-' + platform).value } });
+    const d = await api('/api/accounts/session', { method: 'POST', body: { platform, cookiesTxt: $('ck-' + platform).value } });
+    alert(d.detail || (d.connected ? 'Connected ✓' : 'Saved, but not connected.'));
     renderAccounts();
   } catch (e) { alert(e.message); }
 }
@@ -432,21 +545,36 @@ async function renderAdmin() {
 }
 async function adminAccess(id, allow) { await api(`/api/admin/users/${id}/access`, { method: 'POST', body: { allow } }); renderAdmin(); }
 async function adminDelete(id) { if (!confirm('Delete this account?')) return; await api(`/api/admin/users/${id}`, { method: 'DELETE' }); renderAdmin(); }
+async function changeOwnerCode() {
+  const code = $('new-owner-code').value.trim();
+  if (code.length < 6) { $('ownerCodeMsg').textContent = 'Owner code must be at least 6 characters.'; return; }
+  try {
+    const d = await api('/api/admin/owner-code', { method: 'POST', body: { code } });
+    $('ownerCodeMsg').textContent = 'Owner code changed ✓' + (d.warning ? ' ' + d.warning : '');
+    $('new-owner-code').value = '';
+  } catch (e) { $('ownerCodeMsg').textContent = 'Error: ' + e.message; }
+}
 
 // ---------- settings ----------
 async function loadSettingsState() {
   try {
     const d = await api('/api/settings');
-    $('set-gemini-state').textContent = d.hasGeminiKey ? 'Gemini key is saved ✓ (' + d.geminiModel + ')' : 'No Gemini key saved yet.';
-    $('set-eleven-state').textContent = d.hasElevenlabsKey ? 'ElevenLabs key is saved ✓' : 'No ElevenLabs key saved yet.';
+    const browserGemini = !!localStorage.getItem(GEMINI_KEY_LS);
+    const browserEleven = !!localStorage.getItem(ELEVEN_KEY_LS);
+    $('set-gemini-state').textContent = d.hasGeminiKey ? 'Gemini key is saved ✓ (' + d.geminiModel + ')' + (browserGemini ? ' — also saved in this browser, so it survives server restarts.' : '') : 'No Gemini key saved yet.';
+    $('set-eleven-state').textContent = d.hasElevenlabsKey ? 'ElevenLabs key is saved ✓' + (browserEleven ? ' — also saved in this browser.' : '') : 'No ElevenLabs key saved yet.';
   } catch {}
 }
 async function saveSettings() {
   try {
-    await api('/api/settings', { method: 'POST', body: { geminiKey: $('set-gemini').value, elevenlabsKey: $('set-eleven').value } });
+    const g = $('set-gemini').value.trim();
+    const e = $('set-eleven').value.trim();
+    if (g) localStorage.setItem(GEMINI_KEY_LS, g);
+    if (e) localStorage.setItem(ELEVEN_KEY_LS, e);
+    await api('/api/settings', { method: 'POST', body: { geminiKey: g, elevenlabsKey: e } });
     $('set-gemini').value = ''; $('set-eleven').value = '';
-    loadSettingsState(); loadVoiceStatus();
-    alert('Keys saved.');
+    loadSettingsState(); loadVoiceStatus(); loadHeroStatus();
+    alert('Keys saved (on the server and in this browser).');
   } catch (e) { alert(e.message); }
 }
 
